@@ -27,7 +27,7 @@ import SyllabusTab from './components/SyllabusTab';
 import BacklogsTab from './components/BacklogsTab';
 
 // Lucide icons
-import { LayoutDashboard, CalendarDays, BookOpen, AlertCircle } from 'lucide-react';
+import { LayoutDashboard, CalendarDays, BookOpen, AlertCircle, Download } from 'lucide-react';
 
 export default function App() {
   // --- CORE STATE DECLARATIONS & INITIALIZATION ---
@@ -348,6 +348,24 @@ export default function App() {
     setNotifications(prev => prev.map(n => (n.id === id ? { ...n, read: true } : n)));
   };
 
+  // Export a read-only snapshot without modifying existing storage.
+  const handleExportBackup = () => {
+    try {
+      const snapshot = { version: 1, exportedAt: new Date().toISOString(),
+        goal, subjects, chapters, tasks, studyLogs, backlogs, notifications };
+      const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `santhal-plan-backup-${getTodayStr()}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      alert('Could not export your backup. Your existing study data has not been changed.');
+    }
+  };
+
   // Load AFCAT standard test sets to instantly preview the statistics
   const handleResetToDemoPresets = () => {
     setGoal(INITIAL_GOAL);
@@ -420,6 +438,16 @@ export default function App() {
       {/* 2. CORE INTERFACE CONTAINER AND TABS NAV */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 p-4" aria-label="Study data backup">
+          <div>
+            <p className="text-sm font-semibold text-white">Your progress belongs to you</p>
+            <p className="text-xs text-slate-400 mt-1">Study data is saved in this browser. Export a copy before clearing browser data or changing devices. Import is not yet available.</p>
+          </div>
+          <button type="button" onClick={handleExportBackup} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#00FF66]">
+            <Download className="w-4 h-4" /> Download backup
+          </button>
+        </section>
+
         {/* TAB BUTTONS BAR */}
         <div className="flex flex-wrap border-b border-white/10 overflow-x-auto gap-1">
           <button

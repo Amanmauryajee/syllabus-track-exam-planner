@@ -26,11 +26,41 @@ export default function PlannerTab({
 }: PlannerTabProps) {
   const todayStr = getTodayStr();
 
-  // TIMER STATE
-  const [isTimerRunning, setIsTimerRunning] = useState(false);
-  const [timerSeconds, setTimerSeconds] = useState(0);
-  const [timerSubjectId, setTimerSubjectId] = useState('');
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  // Persist elapsed time, not interval ticks: background tabs may be suspended.
+  const timerKey = 'abhyas_active_timer_v1';
+  type TimerState = { elapsedMs: number; startedAt: number | null; subjectId: string };
+  const [timer, setTimer] = useState<TimerState>(() => {
+    try {
+      const raw = localStorage.getItem(timerKey);
+      if (raw) {
+        const value = JSON.parse(raw);
+        if (Number.isFinite(value.elapsedMs) && value.elapsedMs >= 0 &&
+            (value.startedAt === null || (Number.isFinite(value.startedAt) && value.startedAt > 0)) &&
+            typeof value.subjectId === 'string') return value;
+      }
+    } catch { /* Storage unavailable or invalid. */ }
+    return { elapsedMs: 0, startedAt: null, subjectId: '' };
+  });
+  const timerRef = useRef(timer);
+  const [now, setNow] = useState(Date.now);
+  const [timerStorageWarning, setTimerStorageWarning] = useState(false);
+  const isTimerRunning = timer.startedAt !== null;
+  const elapsedAt = (state: TimerState, time: number) =>
+    state.elapsedMs + (state.startedAt === null ? 0 : Math.max(0, time - state.startedAt));
+  const timerSeconds = Math.floor(elapsedAt(timer, now) / 1000);
+  const timerSubjectId = timer.subjectId;
+  const updateTimer = (next: TimerState) => {
+    timerRef.current = next;
+    setTimer(next);
+    setNow(Date.now());
+    try {
+      localStorage.setItem(timerKey, JSON.stringify(next));
+      setTimerStorageWarning(false);
+    } catch {
+      setTimerStorageWarning(true);
+    }
+  };
+  const setTimerSubjectId = (subjectId: string) => updateTimer({ ...timerRef.current, subjectId });
 
   // LOG MANUAL TIME STATE
   const [manualMinutes, setManualMinutes] = useState<number>(60);
@@ -80,44 +110,59 @@ export default function PlannerTab({
     setActiveLoggingTaskId(null);
   };
 
-  // Timer runner
+  // Intervals only repaint the display; timestamps determine elapsed time.
   useEffect(() => {
-    if (isTimerRunning) {
-      timerRef.current = setInterval(() => {
-        setTimerSeconds(s => s + 1);
-      }, 1000);
-    } else {
-      if (timerRef.current) clearInterval(timerRef.current);
-    }
-
+    const refresh = () => setNow(Date.now());
+    refresh();
+    const interval = isTimerRunning ? window.setInterval(refresh, 1000) : undefined;
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('pageshow', refresh);
+    const sync = (event: StorageEvent) => {
+      if (event.key !== timerKey && event.key !== null) return;
+      try {
+        const next = event.newValue ? JSON.parse(event.newValue) : { elapsedMs: 0, startedAt: null, subjectId: '' };
+        if (!Number.isFinite(next.elapsedMs) || next.elapsedMs < 0 ||
+            !(next.startedAt === null || (Number.isFinite(next.startedAt) && next.startedAt > 0)) ||
+            typeof next.subjectId !== 'string') return;
+        timerRef.current = next;
+        setTimer(next);
+        refresh();
+      } catch { /* Ignore invalid external updates. */ }
+    };
+    window.addEventListener('storage', sync);
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
+      if (interval !== undefined) window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('pageshow', refresh);
+      window.removeEventListener('storage', sync);
     };
   }, [isTimerRunning]);
 
   const handleStartTimer = () => {
-    setIsTimerRunning(true);
+    if (timerRef.current.startedAt !== null) return;
+    updateTimer({ ...timerRef.current, startedAt: Date.now(),
+      subjectId: timerRef.current.subjectId || subjects[0]?.id || '' });
   };
 
   const handlePauseTimer = () => {
-    setIsTimerRunning(false);
+    const state = timerRef.current;
+    updateTimer({ ...state, elapsedMs: elapsedAt(state, Date.now()), startedAt: null });
   };
 
   const handleStopAndSaveTimer = () => {
-    setIsTimerRunning(false);
-    if (timerSeconds < 5) {
-      if (confirm('Session was very short. Do you want to cancel saving this session?')) {
-        setTimerSeconds(0);
-        return;
-      }
+    const state = timerRef.current;
+    const seconds = Math.floor(elapsedAt(state, Date.now()) / 1000);
+    if (seconds < 5 && confirm('Session was very short. Do you want to cancel saving this session?')) {
+      updateTimer({ elapsedMs: 0, startedAt: null, subjectId: state.subjectId });
+      return;
     }
-
-    const mins = Math.max(1, Math.round(timerSeconds / 60));
-    const targetSubId = timerSubjectId || (subjects.length > 0 ? subjects[0].id : '');
-
+    const mins = Math.max(1, Math.round(seconds / 60));
+    const targetSubId = subjects.some(s => s.id === state.subjectId) ? state.subjectId : '';
     onAddStudyLog(targetSubId, mins);
+    updateTimer({ elapsedMs: 0, startedAt: null, subjectId: targetSubId });
     alert(`Success! Logged ${mins} minutes of study time for ${getSubjectName(targetSubId)}.`);
-    setTimerSeconds(0);
   };
 
   // Form helpers
@@ -182,7 +227,7 @@ export default function PlannerTab({
           <h2 className="text-lg font-bold flex items-center gap-2 mb-1 text-white">
             <Clock className="w-5 h-5 text-[#00FF66]" /> Live Target Stopwatch
           </h2>
-          <p className="text-xs text-white/40 mb-6">Start of training session log</p>
+          <p className="text-xs text-white/40 mb-6">Keeps counting while minimized, in another app, or after reopening this planner. Pause or stop manually.</p>
 
           <div className="flex flex-col items-center justify-center py-6">
             <div className="text-5xl font-mono tracking-wider font-extrabold text-[#00FF66] bg-white/5 px-6 py-4 rounded-2xl border border-white/10 shadow-inner">
@@ -190,6 +235,8 @@ export default function PlannerTab({
             </div>
 
             <div className="mt-6 w-full space-y-4">
+              {isTimerRunning && <p className="text-xs text-[#00FF66]" role="status">● Running — background time included</p>}
+              {timerStorageWarning && <p className="text-xs text-amber-400" role="alert">Timer could not be saved to browser storage. Keep this planner open.</p>}
               <div>
                 <label className="block text-[11px] font-mono uppercase tracking-wider text-white/45 mb-1.5">Study Focus Subject</label>
                 <select
@@ -233,11 +280,13 @@ export default function PlannerTab({
                   id="timer-save"
                   type="button"
                   onClick={handleStopAndSaveTimer}
-                  disabled={timerSeconds === 0}
+                  disabled={!isTimerRunning && timerSeconds === 0}
                   className="px-4 bg-white/10 border border-white/10 text-white rounded-xl inline-flex items-center justify-center cursor-pointer transition-colors hover:bg-white/15 disabled:opacity-30 disabled:cursor-not-allowed"
                   title="Stop and save session logs"
+                  aria-label="Stop and save study session"
                 >
                   <Square className="w-4 h-4 fill-white" />
+                  <span className="ml-1 text-xs font-semibold">Save</span>
                 </button>
               </div>
             </div>
