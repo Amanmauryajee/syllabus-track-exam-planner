@@ -1,0 +1,75 @@
+import React, { useState } from 'react';
+import { getTodayStr } from '../utils';
+
+export interface MockRecord {
+  id: string; name: string; exam: string; date: string; total: number;
+  correct: number; wrong: number; positive: number; negative: number;
+  minutes: number; notes: string;
+}
+export const mockScore = (r: MockRecord) => r.correct * r.positive - r.wrong * r.negative;
+const field = 'w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 focus-visible:outline-2 focus-visible:outline-emerald-400';
+const card = 'rounded-2xl border border-slate-800 bg-slate-900/80 p-5 sm:p-6';
+const label = 'block space-y-1.5 text-sm text-slate-300';
+
+export default function MockTestsTab({ records, onSave, onRemove, examName }: {
+  records: MockRecord[]; onSave: (record: MockRecord) => boolean;
+  onRemove: (id: string) => boolean; examName: string;
+}) {
+  const [exam, setExam] = useState(examName);
+  const [name, setName] = useState('');
+  const [date, setDate] = useState(getTodayStr);
+  const [total, setTotal] = useState('100');
+  const [correct, setCorrect] = useState('');
+  const [wrong, setWrong] = useState('');
+  const [positive, setPositive] = useState('3');
+  const [negative, setNegative] = useState('1');
+  const [minutes, setMinutes] = useState('120');
+  const [notes, setNotes] = useState('');
+  const [message, setMessage] = useState('');
+  const t = Number(total), c = Number(correct), w = Number(wrong), p = Number(positive), n = Number(negative), m = Number(minutes);
+  const valid = name.trim() && exam.trim() && date && [t,c,w,p,n,m].every(Number.isFinite) &&
+    Number.isInteger(t) && Number.isInteger(c) && Number.isInteger(w) && t > 0 && c >= 0 && w >= 0 && c + w <= t && p > 0 && n >= 0 && m > 0 && correct !== '' && wrong !== '';
+  const accuracy = c + w > 0 ? 100*c/(c+w) : 0;
+  const score = c*p-w*n;
+  const ordered = [...records].sort((a,b) => b.date.localeCompare(a.date));
+  const latest = ordered[0];
+  const attempts = records.reduce((s,r)=>s+r.correct+r.wrong,0);
+  const avgAccuracy = attempts ? records.reduce((s,r)=>s+r.correct,0)/attempts*100 : 0;
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!valid) {setMessage('Check question counts, marking scheme and duration.'); return;}
+    const record: MockRecord = {id: crypto.randomUUID(), exam:exam.trim(), name:name.trim(), date, total:t, correct:c, wrong:w, positive:p, negative:n, minutes:m, notes:notes.trim()};
+    if (onSave(record)) {setName('');setCorrect('');setWrong('');setNotes('');setMessage('Mock result saved on this device.');}
+    else setMessage('Unable to save. Check browser storage and try again.');
+  };
+  return <section className="space-y-6">
+    <div className="space-y-2"><p className="text-xs font-semibold tracking-widest uppercase text-emerald-400">Performance lab</p><h2 className="text-3xl font-bold tracking-tight">Mock tests & practice</h2><p className="text-slate-400 text-sm">Record tests taken anywhere, including coaching platforms and offline papers. Set the marking scheme for each paper.</p></div>
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className={card}><p className="text-sm text-slate-400">Tests recorded</p><p className="mt-2 text-3xl font-semibold">{records.length}</p></div>
+      <div className={card}><p className="text-sm text-slate-400">Overall question accuracy</p><p className="mt-2 text-3xl font-semibold">{attempts ? avgAccuracy.toFixed(1)+'%' : '—'}</p></div>
+      <div className={card}><p className="text-sm text-slate-400">Latest score</p><p className="mt-2 text-3xl font-semibold">{latest ? mockScore(latest).toFixed(2) : '—'}{latest && <span className="text-sm text-slate-400"> / {latest.total*latest.positive}</span>}</p></div>
+    </div>
+    <div className="grid lg:grid-cols-2 gap-5">
+      <form className={card+' space-y-4'} onSubmit={submit}>
+        <h3 className="text-lg font-semibold">Record a test</h3>
+        <label className={label}>Exam / paper<input className={field} required value={exam} onChange={e=>setExam(e.target.value)} maxLength={100}/></label>
+        <label className={label}>Test name<input className={field} required value={name} onChange={e=>setName(e.target.value)} placeholder="Full mock 01 / sectional test" maxLength={120}/></label>
+        <div className="grid grid-cols-2 gap-3">
+        <label className={label}>Date<input className={field} type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label>
+        <label className={label}>Duration (minutes)<input className={field} type="number" min="1" required value={minutes} onChange={e=>setMinutes(e.target.value)}/></label>
+        {([{title:'Total questions',v:total,set:setTotal,min:1},{title:'Correct',v:correct,set:setCorrect,min:0},{title:'Incorrect',v:wrong,set:setWrong,min:0},{title:'Marks per correct',v:positive,set:setPositive,min:0.01},{title:'Penalty per wrong',v:negative,set:setNegative,min:0}]).map(f=><label key={f.title} className={label}>{f.title}<input className={field} type="number" min={f.min} step={f.title.includes('Marks')||f.title.includes('Penalty')?'any':'1'} required value={f.v} onChange={e=>f.set(e.target.value)}/></label>)}
+        <div className="rounded-xl bg-slate-950 p-3 text-sm text-slate-400">Skipped <p className="text-xl text-white">{c+w<=t?t-c-w:'—'}</p></div>
+        </div>
+        <div className="rounded-xl bg-emerald-950/50 border border-emerald-900 p-3 text-sm text-emerald-200">Score: {valid?score.toFixed(2):'—'} · Accuracy: {valid?accuracy.toFixed(1)+'%':'—'}</div>
+        <label className={label}>Mistakes & next revision<textarea className={field} rows={3} value={notes} onChange={e=>setNotes(e.target.value)} maxLength={4000} placeholder="What went wrong? What will you revise?"/></label>
+        <button className="w-full rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-300" type="submit">Save test result</button>
+        {message && <p role="status" className="text-sm text-slate-300">{message}</p>}
+      </form>
+      <div className={card+' space-y-4'}><h3 className="text-lg font-semibold">Test history</h3>
+        {!ordered.length && <p className="text-sm text-slate-400">No tests recorded yet. Start with your next mock or practice paper.</p>}
+        {ordered.map(r=><article key={r.id} className="rounded-xl border border-slate-700 p-4 space-y-2"><div className="flex justify-between gap-2"><div className="min-w-0"><h4 className="font-semibold break-words">{r.name}</h4><p className="text-xs text-slate-400 break-words">{r.exam} · {r.date}</p></div><p className="font-bold text-emerald-300 whitespace-nowrap">{mockScore(r).toFixed(2)} / {r.total*r.positive}</p></div><p className="text-xs text-slate-300">{r.correct} correct · {r.wrong} wrong · {r.total-r.correct-r.wrong} skipped · {r.minutes} min</p><p className="text-xs text-slate-400">Accuracy: {r.correct+r.wrong ? (100*r.correct/(r.correct+r.wrong)).toFixed(1):'0'}%</p>{r.notes && <p className="text-sm whitespace-pre-wrap break-words text-slate-300">{r.notes}</p>}<button type="button" className="text-xs text-rose-300 hover:underline" onClick={()=>{if(confirm('Delete this test record?') && !onRemove(r.id))setMessage('Unable to delete record.');}}>Delete result</button></article>)}
+      </div>
+    </div>
+    <p className="text-xs text-slate-400">Mock durations are recorded separately from study sessions to avoid counting the same time twice. Use the study stopwatch while taking a test if you want it included in your study hours.</p>
+  </section>;
+}
