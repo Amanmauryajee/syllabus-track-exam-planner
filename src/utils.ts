@@ -259,7 +259,15 @@ export function calculateConsistency(
 
   const startFormatted = goal.studyStartDate;
   const daysDiff = daysBetween(startFormatted, todayStr);
-  const totalDays = Math.max(1, daysDiff + 1);
+  if (!Number.isFinite(daysDiff) || daysDiff < 0) {
+    return { dailyHoursGoalAchievedDays: 0, missedDays: 0, streakDays: 0, achieveRatio: 0 };
+  }
+  const totalDays = daysDiff + 1;
+  const dateAtOffset = (offset: number) => {
+    const date = parseDateStr(todayStr);
+    date.setDate(date.getDate() + offset);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  };
 
   // Map minutes by date string
   const timeByDate: Record<string, number> = {};
@@ -274,7 +282,7 @@ export function calculateConsistency(
   const targetMin = goal.dailyHoursGoal * 60;
 
   for (let i = 0; i < totalDays; i++) {
-    const curDateStr = getDateOffsetStr(-i); // backwards from today
+    const curDateStr = dateAtOffset(-i); // backwards from today
     const min = timeByDate[curDateStr] || 0;
 
     if (min >= targetMin) {
@@ -290,7 +298,8 @@ export function calculateConsistency(
 
   // Let's count streak
   while (true) {
-    const checkDateStr = getDateOffsetStr(-offset);
+    if (offset >= totalDays) break;
+    const checkDateStr = dateAtOffset(-offset);
     const min = timeByDate[checkDateStr] || 0;
 
     if (min > 0) {
@@ -380,7 +389,7 @@ export function calculatePrediction(
   // Is pace sufficient?
   // If remainingCount is 0, then pace is always sufficient.
   // If current velocity satisfies or exceeds required velocity, it's sufficient.
-  const ispaceSufficient = remainingCount === 0 || (currentVelocity >= requiredVelocity && currentVelocity > 0);
+  const ispaceSufficient = remainingCount === 0 || (daysLeft > 0 && currentVelocity >= requiredVelocity && currentVelocity > 0);
 
   return {
     daysLeft,
