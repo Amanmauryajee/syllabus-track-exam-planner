@@ -99,7 +99,7 @@ export default function App() {
     if (missedPastTasks.length > 0) {
       // 1. Convert missed tasks into Backlog entries
       const newBacklogs: Backlog[] = missedPastTasks.map(t => ({
-        id: `back-auto-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+        id: `back-auto-${t.id}`,
         originalDate: t.date,
         taskName: t.name,
         taskType: t.type,
@@ -121,7 +121,7 @@ export default function App() {
       // 3. Remove missed tasks from the regular task flow to avoid clutter
       const remainingTasks = tasks.filter(t => !(t.date < today && !t.completed));
 
-      setBacklogs(prev => [...prev.filter(b => !newBacklogs.some(n => n.taskName === b.taskName)), ...newBacklogs]);
+      setBacklogs(prev => [...prev, ...newBacklogs.filter(n => !prev.some(b => b.id === n.id))]);
       setTasks(remainingTasks);
       setNotifications(prev => [backlogAlertNotif, ...prev]);
     }
