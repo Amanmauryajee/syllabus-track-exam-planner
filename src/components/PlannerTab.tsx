@@ -159,7 +159,7 @@ export default function PlannerTab({
       return;
     }
     const mins = Math.max(1, Math.round(seconds / 60));
-    const targetSubId = state.subjectId || subjects[0]?.id || '';
+    const targetSubId = subjects.some(s => s.id === state.subjectId) ? state.subjectId : '';
     onAddStudyLog(targetSubId, mins);
     updateTimer({ elapsedMs: 0, startedAt: null, subjectId: targetSubId });
     alert(`Success! Logged ${mins} minutes of study time for ${getSubjectName(targetSubId)}.`);
@@ -283,8 +283,10 @@ export default function PlannerTab({
                   disabled={!isTimerRunning && timerSeconds === 0}
                   className="px-4 bg-white/10 border border-white/10 text-white rounded-xl inline-flex items-center justify-center cursor-pointer transition-colors hover:bg-white/15 disabled:opacity-30 disabled:cursor-not-allowed"
                   title="Stop and save session logs"
+                  aria-label="Stop and save study session"
                 >
                   <Square className="w-4 h-4 fill-white" />
+                  <span className="ml-1 text-xs font-semibold">Save</span>
                 </button>
               </div>
             </div>
