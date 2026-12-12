@@ -1,0 +1,10 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mockScore, mockGuidance, type MockRecord } from '../src/mockAnalysis';
+const base: MockRecord = {id:'test',name:'Mock',exam:'Custom',date:'2026-12-12',total:100,correct:55,wrong:15,positive:2,negative:0.5,minutes:90,notes:''};
+test('fractional penalties and skipped questions',()=>assert.equal(mockScore(base),102.5));
+test('zero penalty',()=>assert.equal(mockScore({...base,negative:0}),110));
+test('negative net score',()=>assert.equal(mockScore({...base,correct:0,wrong:10}),-5));
+test('all skipped gives useful guidance without NaN',()=>assert.match(mockGuidance({...base,correct:0,wrong:0}).join(' '),/No questions were attempted/));
+test('guidance uses actual skipped count and penalty',()=>{const advice=mockGuidance(base).join(' ');assert.match(advice,/30 skipped/);assert.match(advice,/7\.50 marks/);assert.match(advice,/20\.0%/);});
+test('no penalty guidance respects time and rules',()=>assert.match(mockGuidance({...base,negative:0}).join(' '),/exam rules and time permit/));

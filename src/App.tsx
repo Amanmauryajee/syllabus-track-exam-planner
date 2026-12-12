@@ -21,13 +21,14 @@ import { getTodayStr, parseDateStr, getDateOffsetStr } from './utils';
 
 // Import subcomponents
 import Header from './components/Header';
+import MockTestsTab, { type MockRecord } from './components/MockTestsTab';
 import DashboardTab from './components/DashboardTab';
 import PlannerTab from './components/PlannerTab';
 import SyllabusTab from './components/SyllabusTab';
 import BacklogsTab from './components/BacklogsTab';
 
 // Lucide icons
-import { LayoutDashboard, CalendarDays, BookOpen, AlertCircle, Download } from 'lucide-react';
+import { LayoutDashboard, CalendarDays, BookOpen, AlertCircle, Download, ClipboardList } from 'lucide-react';
 
 export default function App() {
   // --- CORE STATE DECLARATIONS & INITIALIZATION ---
@@ -73,7 +74,21 @@ export default function App() {
     ];
   });
 
-  const [currentTab, setCurrentTab] = useState<'dashboard' | 'planner' | 'syllabus' | 'backlogs'>('dashboard');
+  const [mockRecords, setMockRecords] = useState<MockRecord[]>(() => {
+    try {
+      const raw = localStorage.getItem('abhyas_mock_results_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter(r => r && typeof r.id === 'string' && typeof r.date === 'string' && typeof r.name === 'string' && typeof r.exam === 'string' && ['total','correct','wrong','positive','negative','minutes'].every(k => Number.isFinite(r[k]))) : [];
+    } catch { return []; }
+  });
+  const saveMockRecords = (next: MockRecord[]) => {
+    try {
+      localStorage.setItem('abhyas_mock_results_v1', JSON.stringify(next));
+      setMockRecords(next);
+      return true;
+    } catch { return false; }
+  };
+  const [currentTab, setCurrentTab] = useState<'dashboard' | 'planner' | 'syllabus' | 'backlogs' | 'mocks'>('dashboard');
 
   // Sync back to local storage whenever state updates
   useEffect(() => {
@@ -352,7 +367,7 @@ export default function App() {
   const handleExportBackup = () => {
     try {
       const snapshot = { version: 1, exportedAt: new Date().toISOString(),
-        goal, subjects, chapters, tasks, studyLogs, backlogs, notifications };
+        goal, subjects, chapters, tasks, studyLogs, backlogs, notifications, mockRecords };
       const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' }));
       const link = document.createElement('a');
       link.href = url;
@@ -448,8 +463,17 @@ export default function App() {
           </button>
         </section>
 
+        <section className="rounded-3xl border border-slate-800 bg-gradient-to-br from-slate-900 via-[#111c2b] to-[#102a26] p-6 sm:p-8 shadow-lg">
+          <p className="text-xs uppercase tracking-widest font-semibold text-emerald-300">Your preparation workspace</p>
+          <h2 className="mt-2 text-2xl sm:text-4xl font-bold tracking-tight text-white">{goal.examName || 'My Target Exam'}</h2>
+          <p className="mt-2 text-sm text-slate-300">Plan your day, practice with purpose, and learn from every test.</p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button type="button" onClick={()=>setCurrentTab('planner')} className="rounded-xl bg-emerald-400 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-300">Start studying</button>
+            <button type="button" onClick={()=>setCurrentTab('mocks')} className="rounded-xl border border-slate-500 px-4 py-3 text-sm font-semibold text-white hover:bg-white/10">Record a mock test</button>
+          </div>
+        </section>
         {/* TAB BUTTONS BAR */}
-        <div className="flex flex-wrap border-b border-white/10 overflow-x-auto gap-1">
+        <div className="flex flex-wrap rounded-2xl border border-slate-800 bg-slate-900/80 p-2 gap-1">
           <button
             id="tab-btn-dashboard"
             type="button"
@@ -461,7 +485,7 @@ export default function App() {
             }`}
           >
             <LayoutDashboard className="w-4 h-4 shrink-0" />
-            Analytics Dashboard
+            Overview
           </button>
 
           <button
@@ -475,7 +499,7 @@ export default function App() {
             }`}
           >
             <CalendarDays className="w-4 h-4 shrink-0" />
-            Today's Planner & clock
+            Study planner
           </button>
 
           <button
@@ -489,7 +513,7 @@ export default function App() {
             }`}
           >
             <BookOpen className="w-4 h-4 shrink-0" />
-            Syllabus directory
+            Syllabus
           </button>
 
           <button
@@ -503,15 +527,19 @@ export default function App() {
             }`}
           >
             <AlertCircle className="w-4 h-4 shrink-0" />
-            Backlog recovery console
+            Backlogs
             {backlogs.filter(b => b.status === 'pending').length > 0 && (
               <span className="w-2.5 h-2.5 rounded-full bg-[#FF3333] absolute top-2 right-2 animate-pulse" />
             )}
+          </button>
+          <button type="button" id="tab-btn-mocks" onClick={()=>setCurrentTab('mocks')} aria-pressed={currentTab==='mocks'} className={`flex items-center gap-2 py-3 px-4 text-xs tracking-wider uppercase font-bold border-b-2 transition-colors ${currentTab==='mocks'?'border-emerald-400 text-emerald-300':'border-transparent text-slate-400 hover:text-white'}`}>
+            <ClipboardList className="w-4 h-4" /> Mock tests
           </button>
         </div>
 
         {/* 3. DYNAMICALLY LOADED TAB SCREENS */}
         <div className="py-4">
+          {currentTab === 'mocks' && <MockTestsTab examName={goal.examName} records={mockRecords} onSave={record=>saveMockRecords([record,...mockRecords])} onRemove={id=>saveMockRecords(mockRecords.filter(r=>r.id!==id))} />}
           {currentTab === 'dashboard' && (
             <DashboardTab
               subjects={subjects}
@@ -564,9 +592,9 @@ export default function App() {
       {/* FOOTER */}
       <footer className="border-t border-white/10 py-6 mt-12 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col sm:flex-row justify-between items-center gap-4 text-[10px] font-mono text-white/30 tracking-widest">
-          <span>ALGO-V1.2 / SYNC: ACTIVE</span>
+          <span>LOCAL STUDY WORKSPACE</span>
           <span>© 2026 SANTHAL PLAN / PREP CORE</span>
-          <span>DATA-DRIVEN PREPARATION PROTOCOL</span>
+          <span>YOUR PROGRESS, YOUR PACE</span>
         </div>
       </footer>
     </div>
